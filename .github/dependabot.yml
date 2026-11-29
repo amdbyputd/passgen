@@ -1,0 +1,6 @@
+version: 2
+updates: 
+  - packages-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
