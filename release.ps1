@@ -39,12 +39,22 @@ Step "Copying to release\$tag"
 New-Item -ItemType Directory -Path "release\$tag" | Out-Null
 Copy-Item passgen.py "release\$tag\passgen.py"
 
-# 6. commit, tag, push
-Step "Committing and tagging"
+# 6. commit
+Step "Committing"
 git add -A
 git commit -m "release: passgen $tag"
 if ($LASTEXITCODE -ne 0) { Fail "git commit failed" }
+
+# 7. sync dengan remote (setelah commit, supaya rebase bersih)
+if (-not $NoPush) {
+    Step "Syncing with remote"
+    git pull --rebase
+    if ($LASTEXITCODE -ne 0) { Fail "git pull --rebase failed; resolve it, then run: git tag -f $tag; git push --follow-tags" }
+}
+
+# 8. tag SETELAH rebase, supaya menunjuk ke commit final
 git tag $tag
+if ($LASTEXITCODE -ne 0) { Fail "git tag failed" }
 
 if ($NoPush) { Write-Host "Done (not pushed). Run: git push --follow-tags" -ForegroundColor Yellow; exit 0 }
 

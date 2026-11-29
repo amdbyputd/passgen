@@ -10,6 +10,7 @@ import string
 import subprocess
 import sys
 import time
+import hashlib
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -31,8 +32,10 @@ from pathlib import Path
 
 import json
 import math
+import urllib.request
+import urllib.error
 
-__version__ = "1.3.2"
+__version__ = "1.4.0"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
@@ -181,7 +184,7 @@ def copy_to_clipboard(text: str) -> bool:
     except (subprocess.SubprocessError, OSError):
         return False
 
-# ---------------------------------------------------------------- keyboard input
+# keyboard input
 @contextmanager
 def _cbreak():
     """Put the terminal in single-key mode for the whole line (Unix only)."""
@@ -265,7 +268,7 @@ def ask_values() -> list[str]:
             continue
         keys.append(v)
 
-# ---------------------------------------------------------------- output
+# output
 def banner() -> None:
     script = os.path.basename(sys.argv[0])
     print(paint(f"{APP} v{__version__}  -  password generator", BOLD))
@@ -352,6 +355,27 @@ def security_label(bits: float) -> str:
         return "fair"
     return "strong"
 
+def check_all(cols: list[list[str]]) -> list[list[int | None]]:
+    return [[check_leak(pw) for pw in col] for col in cols]
+
+def render_leaks(leaks, levels) -> None:
+    print(paint("Leak check (Have I Been Pwned, only a 5-char hash prefix was sent)", DIM))
+    names = [name.capitalize() for name, _, _ in levels]
+    for i in range(ROWS):
+        parts = []
+        for name, col in zip(names, leaks):
+            c = col[i]
+            if c is None:
+                text = "unavailable"
+            elif c == 0:
+                text = "not found"
+            else:
+                text = paint(f"seen {c:,}x", YELLOW)
+            parts.append(f"{name}: {text}")
+        print(paint(f"{i + 1}. ", DIM) + "   ".join(parts))
+    print(paint("Not found does not guarantee safety; it only means not in known leaks.", DIM))
+    print()
+
 def render(cols, levels, bits=None) -> None:
     heads = ["Type"] + [name.capitalize() for name, _, _ in levels]
     widths = [6] + [max(len(name), n, 12) + 3 for name, n, _ in levels]
@@ -429,6 +453,42 @@ def offer_copy(cols, levels) -> None:
     ok = copy_to_clipboard(cols[tier][row])
     print("Copied to clipboard." if ok else "Clipboard is not available on this system.")
 
+def hibp_split(password: str) -> tuple[str, str]:
+    """SHA-1 hash, split into 5-char prefix and 35-char suffix (uppercase)."""
+    digest = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()
+    return digest[:5], digest[5:]
+
+# network function
+HIBP_URL = "https://api.pwnedpasswords.com/range/"
+
+def hibp_fetch(prefix: str, timeout: float = 5.0) -> str | None:
+    """Download the suffix list for a 5-char prefix. None if unavailable."""
+    req = urllib.request.Request(
+        HIBP_URL + prefix,
+        headers={"Add-Padding": "true", "User-Agent": f"{APP}/{__version__}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read().decode("utf-8")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
+
+def hibp_count(suffix: str, body: str) -> int:
+    """Find our suffix in the API response. 0 if not found."""
+    for line in body.splitlines():
+        sfx, _, count = line.partition(":")
+        if sfx.strip().upper() == suffix:
+            return int(count.strip() or 0)
+    return 0
+
+def check_leak(password: str, fetch=hibp_fetch) -> int | None:
+    """Times the password was seen in known leaks, or None if the check failed."""
+    prefix, suffix = hibp_split(password)
+    body = fetch(prefix)
+    if body is None:
+        return None
+    return hibp_count(suffix, body)
+
 # versions
 def list_versions() -> list[str]:
     """Versi di release/vX.Y.Z/passgen.py, urut lama -> baru, maksimal versi aktif."""
@@ -493,7 +553,7 @@ def _length(text: str) -> int:
 def args_keys(args: argparse.Namespace) -> list[str]:
     return [k for k in (clean(k) for k in args.keys) if k]
 
-def render_json(cols, bits, levels) -> str:
+def render_json(cols, bits, levels, leaks=None) -> str:
     data = {
         "version": __version__,
         "levels": [
@@ -504,11 +564,12 @@ def render_json(cols, bits, levels) -> str:
                     {"row": i + 1, "style": fn.__name__,
                      "value": col[i],
                      "entropy_bits_estimate": round(b[i], 1),
+                     "leaked_count": (leaks[li][i] if leaks else None),
                      "security": security_label(b[i])}
                     for i, fn in enumerate(styles)
                 ],
             }
-            for (name, n, styles), col, b in zip(levels, cols, bits)
+            for li, ((name, n, styles), col, b) in enumerate(zip(levels, cols, bits))
         ],
     }
     return json.dumps(data, indent=2)
@@ -524,15 +585,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--no-delay", action="store_true", help="skip the loading animation")
     p.add_argument("--no-color", action="store_true", help="disable colored output")
     p.add_argument("-V", "--version", action="version", version=f"{APP} {__version__}")
-    p.add_argument("--versions", action="store_true",
-                help="list all versions (old -> new) and pick one to run")
-    p.add_argument("--length", type=_length, metavar="N",
-                   help="one custom level with N characters (12-128)")
+    p.add_argument("--versions", action="store_true", help="list all versions (old -> new) and pick one to run")
+    p.add_argument("--length", type=_length, metavar="N", help="one custom level with N characters (12-128)")
+    p.add_argument("--check-leaks", action="store_true", help="check passwords against Have I Been Pwned (sends only a 5-char hash prefix)")
     g = p.add_mutually_exclusive_group()
-    g.add_argument("--json", action="store_true",
-                   help="print results as JSON (needs keywords as arguments)")
-    g.add_argument("--pick", metavar="CHOICE",
-                   help="print only one password, e.g. high3 or h3")
+    g.add_argument("--json", action="store_true", help="print results as JSON (needs keywords as arguments)")
+    g.add_argument("--pick", metavar="CHOICE", help="print only one password, e.g. high3 or h3")
     return p.parse_args()
 
 def main(args, levels) -> None:
@@ -550,17 +608,25 @@ def main(args, levels) -> None:
 
     cols = generate(keys, levels)
     bits = estimate_all(keys, levels)
+    leaks = check_all(cols) if args.check_leaks else None
 
     if args.json:
-        print(render_json(cols, bits, levels))
+        print(render_json(cols, bits, levels, leaks))
         return
     if args.pick:
         tier, row = parse_choice(args.pick, levels)
-        print(cols[tier][row])
+        pw = cols[tier][row]
+        print(pw)
+        if args.check_leaks:
+            c = leaks[tier][row]
+            msg = "unavailable" if c is None else ("not found" if c == 0 else f"seen {c:,} times")
+            print(f"leak check: {msg}", file=sys.stderr)
         return
 
     result_info(keys, mode)
     render(cols, levels, bits)
+    if leaks:
+        render_leaks(leaks, levels)
     offer_copy(cols, levels)
 
 def run() -> int:

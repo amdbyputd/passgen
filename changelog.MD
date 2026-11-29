@@ -2,6 +2,11 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.4.0] - 2026-11-30
+### Added
+- `--check-leaks`: check passwords against Have I Been Pwned (only a 5-character SHA-1 prefix is sent)
+- `leaked_count` field in JSON output
+
 ## [1.3.2] - 2026-11-30
 ### Added
 - `release.ps1` to automate releases (syncs VERSION, runs tests, copies to release/, tags, pushes)

@@ -9,16 +9,17 @@ A small command-line password generator. You type one or more keywords, and pass
 
 ## Usage
 ```powershell
-python passgen.py                     # interactive
-python passgen.py login github        # keywords as arguments
-python passgen.py login --length 24   # one custom level (12-128 characters)
-python passgen.py login --pick high3  # print a single password only
-python passgen.py login --json        # JSON output for scripts
-python passgen.py --no-color          # disable colors
-python passgen.py hello --no-delay    # skip the loading animation
-python passgen.py --info              # usage guide
-python passgen.py --versions          # list and run older releases
-python passgen.py --version           # print the version
+python passgen.py                       # interactive
+python passgen.py login github          # keywords as arguments
+python passgen.py login --length 24     # one custom level (12-128 characters)
+python passgen.py login --pick high3    # print a single password only
+python passgen.py login --json          # JSON output for scripts
+python passgen.py --no-color            # disable colors
+python passgen.py hello --no-delay      # skip the loading animation
+python passgen.py --info                # usage guide
+python passgen.py --versions            # list and run older releases
+python passgen.py --version             # print the version
+python passgen.py <login> --check-leaks
 ```
 In interactive mode, press Enter on an empty keyword to generate.
 After the result, type `<level> <row>` (for example `high 3` or `h3`)
@@ -73,6 +74,9 @@ python -m unittest -v
 passgen is a learning project. Passwords built from your own keywords are
 only as strong as the keywords are unpredictable. For important accounts,
 use the fully random row and a password manager.
+
+## Privacy
+"`--check-leaks` sends only the first 5 characters of the SHA-1 hash to api.pwnedpasswords.com. Passwords never leave your computer"
 
 ## License
 MIT. See [LICENSE](LICENSE).

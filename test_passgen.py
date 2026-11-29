@@ -157,5 +157,54 @@ class OutputTests(unittest.TestCase):
         tier, row = passgen.parse_choice("high3", LEVELS)
         self.assertEqual(len(cols[tier][row]), 32)
 
+class LeakTests(unittest.TestCase):
+    def test_hibp_split_known_vector(self):
+        prefix, suffix = passgen.hibp_split("password")
+        self.assertEqual(prefix, "5BAA6")
+        self.assertEqual(suffix, "1E4C9B93F3F0682250B6CF8331B7EE68FD8")
+
+class LeakNetworkTests(unittest.TestCase):
+    BODY = ("0018A45C4D1DEF81644B54AB7F969B88D65:1\r\n"
+            "1E4C9B93F3F0682250B6CF8331B7EE68FD8:52256179\r\n"
+            "00D4F6E8FA6EECAD2A3AA415EEC418D38EC:0")
+
+    def test_count_found(self):
+        self.assertEqual(
+            passgen.hibp_count("1E4C9B93F3F0682250B6CF8331B7EE68FD8", self.BODY),
+            52256179)
+
+    def test_count_not_found(self):
+        self.assertEqual(passgen.hibp_count("A" * 35, self.BODY), 0)
+
+    def test_check_leak_uses_prefix_only(self):
+        seen = []
+        def fake(prefix):
+            seen.append(prefix)
+            return self.BODY
+        self.assertEqual(passgen.check_leak("password", fetch=fake), 52256179)
+        self.assertEqual(seen, ["5BAA6"])  # only 5 chars leave the machine
+
+    def test_check_leak_network_failure(self):
+        self.assertIsNone(passgen.check_leak("password", fetch=lambda p: None))
+
+class LeakCliTests(unittest.TestCase):
+    def test_render_leaks_output(self):
+        leaks = [[0, 5, None]] * 3
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            passgen.render_leaks(leaks, LEVELS)
+        out = buf.getvalue()
+        self.assertIn("not found", out)
+        self.assertIn("seen 5x", out)
+        self.assertIn("unavailable", out)
+
+    def test_json_with_leaks(self):
+        cols = passgen.generate(["putra"], LEVELS)
+        bits = passgen.estimate_all(["putra"], LEVELS)
+        leaks = [[0, 1, None] for _ in LEVELS]
+        data = json.loads(passgen.render_json(cols, bits, LEVELS, leaks))
+        self.assertEqual(data["levels"][0]["passwords"][1]["leaked_count"], 1)
+        self.assertIsNone(data["levels"][0]["passwords"][2]["leaked_count"])
+
 if __name__ == "__main__":
     unittest.main()
