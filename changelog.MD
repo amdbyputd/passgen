@@ -2,6 +2,13 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.2.1] - 2026-11-29
+### Changed
+- Levels are passed as parameters instead of mutating global state
+### Fixed
+- Prompt hint and error message follow the active level names (`--length` mode)
+- CI workflow folder name and tested Python versions
+
 ## [1.2.0] - 2026-11-29
 ### Added
 - Estimated entropy (bits) per password

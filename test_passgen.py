@@ -12,27 +12,28 @@ KEY_SETS = [
 ]
 ALLOWED = set(passgen.POOL)
 
+LEVELS = passgen.default_levels()
+
 class LengthTests(unittest.TestCase):
     def test_every_style_has_exact_length(self):
-        for name, n in passgen.TIERS:
-            for fn in passgen.STYLES[name]:
+        for name, n, styles in LEVELS:
+            for fn in styles:
                 for keys in KEY_SETS:
                     for _ in range(100):
                         pw = fn(keys, n)
                         self.assertEqual(len(pw), n, (name, fn.__name__, keys, pw))
 
     def test_generate_shape(self):
-        cols = passgen.generate(["putra"])
-        self.assertEqual(len(cols), len(passgen.TIERS))
-        for (name, n), col in zip(passgen.TIERS, cols):
+        cols = passgen.generate(["putra"], LEVELS)
+        self.assertEqual(len(cols), len(LEVELS))
+        for (name, n, _), col in zip(LEVELS, cols):
             self.assertEqual(len(col), passgen.ROWS)
-            for pw in col:
-                self.assertEqual(len(pw), n)
+            self.assertTrue(all(len(pw) == n for pw in col))
 
 class CharacterTests(unittest.TestCase):
     def test_only_allowed_characters(self):
         for _ in range(100):
-            for col in passgen.generate(["putra", "bakuti"]):
+            for col in passgen.generate(["putra", "bakuti"], LEVELS):
                 for pw in col:
                     self.assertTrue(set(pw) <= ALLOWED, pw)
 
@@ -58,14 +59,21 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(passgen.clean("!!!"), "")
 
     def test_parse_choice_valid(self):
-        self.assertEqual(passgen.parse_choice("high 3"), (2, 2))
-        self.assertEqual(passgen.parse_choice("h3"), (2, 2))
-        self.assertEqual(passgen.parse_choice("m1"), (1, 0))
-        self.assertEqual(passgen.parse_choice("weak 2"), (0, 1))
+        self.assertEqual(passgen.parse_choice("high 3", LEVELS), (2, 2))
+        self.assertEqual(passgen.parse_choice("h3", LEVELS), (2, 2))
+        self.assertEqual(passgen.parse_choice("m1", LEVELS), (1, 0))
+        self.assertEqual(passgen.parse_choice("weak 2", LEVELS), (0, 1))
+
+    def test_custom_length(self):
+        for col in passgen.generate(["putra"], passgen.custom_levels(20)):
+            self.assertTrue(all(len(pw) == 20 for pw in col))
+
+    def test_custom_choice(self):
+        self.assertEqual(passgen.parse_choice("c2", passgen.custom_levels(20)), (0, 1))
 
     def test_parse_choice_invalid(self):
         for bad in ["", "x9", "high 4", "high", "not-a-valid-choice-123", "h 3 3"]:
-            self.assertIsNone(passgen.parse_choice(bad), bad)
+            self.assertIsNone(passgen.parse_choice(bad, LEVELS), bad)
 
 class VersionTests(unittest.TestCase):
     def test_version_format(self):
@@ -91,17 +99,20 @@ class Feature120Tests(unittest.TestCase):
         self.assertGreater(rnd, easy)
 
     def test_parse_choice_compact(self):
-        self.assertEqual(passgen.parse_choice("high3"), (2, 2))
-        self.assertIsNone(passgen.parse_choice("high4"))
+        self.assertEqual(passgen.parse_choice("high3", LEVELS), (2, 2))
+        self.assertIsNone(passgen.parse_choice("high4", LEVELS))
 
-    def test_custom_length(self):
-        old_tiers = passgen.TIERS
-        try:
-            passgen.use_custom_length(20)
-            for col in passgen.generate(["putra"]):
-                self.assertTrue(all(len(pw) == 20 for pw in col))
-        finally:
-            passgen.TIERS = old_tiers
+class EntropyTests(unittest.TestCase):
+    def test_every_style_name_is_known(self):
+        known = {"easy", "leet", "hard", "full_random"}
+        for _, _, styles in LEVELS + passgen.custom_levels(20):
+            for fn in styles:
+                self.assertIn(fn.__name__, known)
 
+    def test_estimate_all_shape(self):
+        bits = passgen.estimate_all(["putra"], LEVELS)
+        self.assertEqual(len(bits), len(LEVELS))
+        self.assertTrue(all(len(row) == passgen.ROWS for row in bits))
+        
 if __name__ == "__main__":
     unittest.main()

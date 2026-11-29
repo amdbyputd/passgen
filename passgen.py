@@ -32,7 +32,7 @@ from pathlib import Path
 import json
 import math
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
@@ -42,17 +42,13 @@ DIGITS = string.digits
 ALNUM = string.ascii_letters + string.digits
 POOL = ALNUM + SYM
 LEET = str.maketrans("aioes", "@103$")
-TIERS = [("weak", 8), ("moderate", 16), ("high", 32)]
 ROWS = 3
 HINT = "(Enter on an empty keyword to generate, or add more)"
 
 DIM, BOLD, GREEN, CYAN, YELLOW = "2", "1", "32", "36", "33"
 USE_COLOR = False
 
-def level_names() -> str:
-    return "|".join(name for name, _ in TIERS)
-
-# ---------------------------------------------------------------- terminal
+# terminal
 def init_terminal(no_color: bool = False) -> None:
     """Decide whether to use ANSI colors and enable them on Windows."""
     global USE_COLOR
@@ -64,12 +60,10 @@ def init_terminal(no_color: bool = False) -> None:
     if USE_COLOR and os.name == "nt":
         os.system("")  # enables ANSI in Windows Terminal / PowerShell
 
-
 def paint(text: str, code: str | None) -> str:
     return f"\033[{code}m{text}\033[0m" if USE_COLOR and code else text
 
-
-# ---------------------------------------------------------------- generation
+# generation
 def rand(n: int, pool: str = POOL) -> str:
     return "".join(secrets.choice(pool) for _ in range(n))
 
@@ -87,59 +81,68 @@ def shuffle(s: str) -> str:
     secrets.SystemRandom().shuffle(chars)
     return "".join(chars)
 
-
 def clean(text: str) -> str:
     allowed = string.ascii_lowercase + string.digits
     return "".join(ch for ch in text.lower() if ch in allowed)
-
 
 def easy(keys: list[str], n: int) -> str:  # LoginKeGith56
     base = "".join(k.capitalize() for k in keys)
     return pad(base[: n - 2], n)
 
-
 def leet(keys: list[str], n: int) -> str:  # L0g1n?K3G1t93?
     body = "".join(k.capitalize() for k in keys).translate(LEET)[: n - 3]
     return pad(rand(1, SYM) + body, n - 1) + rand(1, SYM)
-
 
 def hard(keys: list[str], n: int) -> str:  # scrambled
     base = "".join(keys).translate(LEET)[: n // 2]
     mixed = "".join(ch.upper() if secrets.randbelow(2) else ch for ch in base)
     return shuffle(pad(mixed, n, POOL))
 
-
 def full_random(keys: list[str], n: int) -> str:  # no keywords at all
     chars = [rand(1, string.ascii_lowercase), rand(1, string.ascii_uppercase),
              rand(1, DIGITS), rand(1, SYM)]
     return shuffle("".join(chars) + rand(n - 4))
 
+def default_levels() -> list:
+    return [
+        ("weak", 8, (easy, leet, hard)),
+        ("moderate", 16, (easy, leet, hard)),
+        ("high", 32, (leet, hard, full_random)),
+    ]
 
-STYLES = {
-    "weak": [easy, leet, hard],
-    "moderate": [easy, leet, hard],
-    "high": [leet, hard, full_random],
-}
+def custom_levels(n: int) -> list:
+    return [("custom", n, (leet, hard, full_random))]
 
-
-def generate(keys: list[str]) -> list[list[str]]:
-    """Return one column per tier, each with ROWS passwords."""
-    cols = [[fn(keys, n) for fn in STYLES[name]] for name, n in TIERS]
-    for (name, n), col in zip(TIERS, cols):  # safety net: never ship a wrong length
+def generate(keys: list[str], levels: list) -> list[list[str]]:
+    cols = [[fn(keys, n) for fn in styles] for _, n, styles in levels]
+    for (name, n, _), col in zip(levels, cols):
         if any(len(pw) != n for pw in col):
-            raise RuntimeError(f"internal error: wrong length in tier '{name}'")
+            raise RuntimeError(f"internal error: wrong length in level '{name}'")
     return cols
+
+def estimate_all(keys: list[str], levels: list) -> list[list[float]]:
+    return [[estimate_bits(fn.__name__, keys, n) for fn in styles]
+            for _, n, styles in levels]
+
+def parse_choice(choice: str, levels: list) -> tuple[int, int] | None:
+    """'high 3' / 'high3' / 'h3' -> (level index, row index), or None."""
+    m = re.fullmatch(r"([a-z]+)\s*(\d)", choice.strip().lower())
+    if not m:
+        return None
+    word, row = m.group(1), int(m.group(2))
+    if not 1 <= row <= ROWS:
+        return None
+    match = [i for i, (name, _, _) in enumerate(levels) if name.startswith(word)]
+    return (match[0], row - 1) if len(match) == 1 else None
 
 LOG_DIGITS = math.log2(len(DIGITS))
 LOG_ALNUM = math.log2(len(ALNUM))
 LOG_SYM = math.log2(len(SYM))
 LOG_POOL = math.log2(len(POOL))
 
-
 def _fill_bits(extra: int) -> float:
     extra = max(extra, 0)
     return min(extra, 4) * LOG_DIGITS + max(extra - 4, 0) * LOG_ALNUM
-
 
 def estimate_bits(style: str, keys: list[str], n: int) -> float:
     """Conservative entropy estimate; keyword characters count as known."""
@@ -156,12 +159,7 @@ def estimate_bits(style: str, keys: list[str], n: int) -> float:
     # full_random
     return 2 * math.log2(26) + LOG_DIGITS + LOG_SYM + (n - 4) * LOG_POOL
 
-
-def estimate_all(keys: list[str]) -> list[list[float]]:
-    return [[estimate_bits(fn.__name__, keys, n) for fn in STYLES[name]]
-            for name, n in TIERS]
-
-# ---------------------------------------------------------------- clipboard
+# clipboard
 def copy_to_clipboard(text: str) -> bool:
     if os.name == "nt":
         cmd, data = ["clip"], text.encode("utf-16")
@@ -254,7 +252,6 @@ def read_keyword(prompt: str, hint: str) -> str:
                 sys.stdout.write(ch)
             sys.stdout.flush()
 
-
 def ask_values() -> list[str]:
     print("Type Keywords")
     print("-------------")
@@ -268,7 +265,6 @@ def ask_values() -> list[str]:
             continue
         keys.append(v)
 
-
 # ---------------------------------------------------------------- output
 def banner() -> None:
     script = os.path.basename(sys.argv[0])
@@ -278,7 +274,6 @@ def banner() -> None:
     print(paint("Copy after result: <weak|moderate|high> <1|2|3>", DIM))
     print(paint("  example: high 3 or h3", DIM))
     print()
-
 
 def show_info() -> None:
     line = "-" * 60
@@ -294,7 +289,7 @@ def show_info() -> None:
     print("  Only letters and digits are accepted in keywords.")
     print()
     print("Strength levels")
-    for name, n in TIERS:
+    for name, n, _ in default_levels():
         print(f"  {name.capitalize():<10}{n} characters")
     print()
     print("Row styles")
@@ -312,7 +307,6 @@ def show_info() -> None:
     print("  - Keywords typed as arguments stay in your shell history.")
     print()
 
-
 def loading(seconds: float = 2) -> None:
     if not sys.stdout.isatty():
         return
@@ -328,7 +322,6 @@ def loading(seconds: float = 2) -> None:
         i += 1
     sys.stdout.write("\r" + " " * 40 + "\r")
     sys.stdout.flush()
-
 
 def result_info(keys: list[str], mode: str) -> None:
     filled = ", ".join(f'k{i}="{str(len(keys) >= i).lower()}"' for i in (1, 2, 3))
@@ -352,10 +345,9 @@ def result_info(keys: list[str], mode: str) -> None:
         print(f"{paint(label.ljust(9), DIM)}: {value}")
     print()
 
-
-def render(cols: list[list[str]], bits: list[list[float]] | None = None) -> None:
-    heads = ["Type"] + [name.capitalize() for name, _ in TIERS]
-    widths = [6] + [max(len(name), n) + 3 for name, n in TIERS]
+def render(cols, levels, bits=None) -> None:
+    heads = ["Type"] + [name.capitalize() for name, _, _ in levels]
+    widths = [6] + [max(len(name), n) + 3 for name, n, _ in levels]
     ncols = len(heads)
 
     rows = [heads, ["-" * len(h) for h in heads]]
@@ -394,37 +386,41 @@ def render(cols: list[list[str]], bits: list[list[float]] | None = None) -> None
         print(paint("Under 60 bits is guessable offline; aim for 80+ on important accounts.", DIM))
 
     print()
-    print(paint("Rows 1-2 contain your keywords and are guessable.", YELLOW))
+    if len(levels) == 3:
+        print(paint("Rows 1-2 contain your keywords and are guessable.", YELLOW))
+        print(paint("Weak/Moderate row 3 is scrambled but still uses your keywords.", YELLOW))
+        print(paint("Only High row 3 is fully random. Use it for important accounts.", YELLOW))
+    else:
+        print(paint("Rows 1-2 contain your keywords; only row 3 is fully random.", YELLOW))
+    print()
 
-
-def parse_choice(choice: str) -> tuple[int, int] | None:
-    """'high 3' / 'high3' / 'h3' -> (tier index, row index), or None."""
+def parse_choice(choice: str, levels: list) -> tuple[int, int] | None:
+    """'high 3' / 'high3' / 'h3' -> (level index, row index), or None."""
     m = re.fullmatch(r"([a-z]+)\s*(\d)", choice.strip().lower())
     if not m:
         return None
     word, row = m.group(1), int(m.group(2))
     if not 1 <= row <= ROWS:
         return None
-    match = [i for i, (name, _) in enumerate(TIERS) if name.startswith(word)]
+    match = [i for i, (name, _, _) in enumerate(levels) if name.startswith(word)]
     return (match[0], row - 1) if len(match) == 1 else None
 
-
-def offer_copy(cols: list[list[str]]) -> None:
+def offer_copy(cols, levels) -> None:
+    hint = f"{levels[-1][0][0]}3"
     try:
-        choice = input(f"Copy which one? (e.g. {TIERS[-1][0][0]}3, Enter to skip) -> ").strip().lower()
+        choice = input(f"Copy which one? (e.g. {hint}, Enter to skip) -> ").strip().lower()
     except EOFError:
         return
     if not choice:
         return
-    picked = parse_choice(choice)
+    picked = parse_choice(choice, levels)
     if not picked:
-        print("Invalid choice. Use: <weak|moderate|high> <1|2|3>, e.g. high 3 or h3")
+        names = "|".join(name for name, _, _ in levels)
+        print(f"Invalid choice. Use: <{names}> <1|2|3>, e.g. {hint}")
         return
     tier, row = picked
     ok = copy_to_clipboard(cols[tier][row])
-    print(f"Invalid choice. Use: <{level_names()}> <1|2|3>")
     print("Copied to clipboard." if ok else "Clipboard is not available on this system.")
-
 
 # ---------------------------------------------------------------- versions
 def list_versions() -> list[str]:
@@ -484,18 +480,10 @@ def _length(text: str) -> int:
         raise argparse.ArgumentTypeError("must be between 12 and 128")
     return n
 
-
-def use_custom_length(n: int) -> None:
-    global TIERS
-    TIERS = [("custom", n)]
-    STYLES["custom"] = [leet, hard, full_random]
-
-
 def args_keys(args: argparse.Namespace) -> list[str]:
     return [k for k in (clean(k) for k in args.keys) if k]
 
-
-def render_json(cols, bits) -> str:
+def render_json(cols, bits, levels) -> str:
     data = {
         "version": __version__,
         "levels": [
@@ -505,15 +493,15 @@ def render_json(cols, bits) -> str:
                 "passwords": [
                     {"row": i + 1, "style": fn.__name__,
                      "value": col[i], "entropy_bits": round(b[i], 1)}
-                    for i, fn in enumerate(STYLES[name])
+                    for i, fn in enumerate(styles)
                 ],
             }
-            for (name, n), col, b in zip(TIERS, cols, bits)
+            for (name, n, styles), col, b in zip(levels, cols, bits)
         ],
     }
     return json.dumps(data, indent=2)
 
-# ---------------------------------------------------------------- main
+# main
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog=APP,
@@ -535,8 +523,7 @@ def parse_args() -> argparse.Namespace:
                    help="print only one password, e.g. high3 or h3")
     return p.parse_args()
 
-
-def main(args: argparse.Namespace) -> None:
+def main(args, levels) -> None:
     keys = args_keys(args)
     quiet = args.json or bool(args.pick)
     mode = "args (command line)"
@@ -549,21 +536,20 @@ def main(args: argparse.Namespace) -> None:
     if not args.no_delay and not quiet:
         loading(2)
 
-    cols = generate(keys)
-    bits = estimate_all(keys)
+    cols = generate(keys, levels)
+    bits = estimate_all(keys, levels)
 
     if args.json:
-        print(render_json(cols, bits))
+        print(render_json(cols, bits, levels))
         return
     if args.pick:
-        tier, row = parse_choice(args.pick)
+        tier, row = parse_choice(args.pick, levels)
         print(cols[tier][row])
         return
 
     result_info(keys, mode)
-    render(cols, bits)
-    offer_copy(cols)
-
+    render(cols, levels, bits)
+    offer_copy(cols, levels)
 
 def run() -> int:
     args = parse_args()
@@ -574,19 +560,18 @@ def run() -> int:
         return 0
     if args.versions:
         return choose_version()
-    if args.length:
-        use_custom_length(args.length)
+
+    levels = custom_levels(args.length) if args.length else default_levels()
 
     if args.json or args.pick:
         if not args_keys(args):
             print("error: --json and --pick need keywords as arguments.", file=sys.stderr)
             return 2
-        if args.pick and parse_choice(args.pick) is None:
+        if args.pick and parse_choice(args.pick, levels) is None:
             print("error: --pick format is <level><row>, e.g. high3 or h3.", file=sys.stderr)
             return 2
-
     try:
-        main(args)
+        main(args, levels)
     except (KeyboardInterrupt, EOFError):
         print("\nCancelled.", file=sys.stderr)
         return 130
