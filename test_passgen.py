@@ -2,6 +2,9 @@ import re
 import string
 import unittest
 import passgen
+import io
+import json
+from contextlib import redirect_stdout
 
 KEY_SETS = [
     ["a"],
@@ -113,6 +116,41 @@ class EntropyTests(unittest.TestCase):
         bits = passgen.estimate_all(["putra"], LEVELS)
         self.assertEqual(len(bits), len(LEVELS))
         self.assertTrue(all(len(row) == passgen.ROWS for row in bits))
-        
+
+class OutputTests(unittest.TestCase):
+    def test_security_label(self):
+        self.assertEqual(passgen.security_label(10), "weak")
+        self.assertEqual(passgen.security_label(60), "fair")
+        self.assertEqual(passgen.security_label(120), "strong")
+
+    def test_json_shape(self):
+        cols = passgen.generate(["putra"], LEVELS)
+        bits = passgen.estimate_all(["putra"], LEVELS)
+        data = json.loads(passgen.render_json(cols, bits, LEVELS))
+        self.assertEqual(data["version"], passgen.__version__)
+        self.assertEqual(len(data["levels"]), len(LEVELS))
+        first = data["levels"][0]["passwords"][0]
+        self.assertIn("entropy_bits_estimate", first)
+        self.assertIn("security", first)
+        self.assertNotIn("entropy_bits", first)
+
+    def test_render_runs_and_mentions_rows(self):
+        cols = passgen.generate(["putra"], LEVELS)
+        bits = passgen.estimate_all(["putra"], LEVELS)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            passgen.render(cols, LEVELS, bits)
+        out = buf.getvalue()
+        self.assertIn("Result generate", out)
+        self.assertIn("Estimated entropy", out)
+        for col in cols:
+            for pw in col:
+                self.assertIn(pw, out)
+
+    def test_pick_resolves_to_a_password(self):
+        cols = passgen.generate(["putra"], LEVELS)
+        tier, row = passgen.parse_choice("high3", LEVELS)
+        self.assertEqual(len(cols[tier][row]), 32)
+
 if __name__ == "__main__":
     unittest.main()

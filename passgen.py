@@ -32,11 +32,11 @@ from pathlib import Path
 import json
 import math
 
-__version__ = "1.2.1"
+__version__ = "1.3.0"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
-# ---------------------------------------------------------------- constants
+# constants
 SYM = "!@#$%^&*-_=+?."
 DIGITS = string.digits
 ALNUM = string.ascii_letters + string.digits
@@ -345,9 +345,16 @@ def result_info(keys: list[str], mode: str) -> None:
         print(f"{paint(label.ljust(9), DIM)}: {value}")
     print()
 
+def security_label(bits: float) -> str:
+    if bits < 40:
+        return "weak"
+    if bits < 80:
+        return "fair"
+    return "strong"
+
 def render(cols, levels, bits=None) -> None:
     heads = ["Type"] + [name.capitalize() for name, _, _ in levels]
-    widths = [6] + [max(len(name), n) + 3 for name, n, _ in levels]
+    widths = [6] + [max(len(name), n, 12) + 3 for name, n, _ in levels]
     ncols = len(heads)
 
     rows = [heads, ["-" * len(h) for h in heads]]
@@ -381,13 +388,13 @@ def render(cols, levels, bits=None) -> None:
         print()
         print(paint("Estimated entropy (bits, keywords counted as known)", DIM))
         for i in range(ROWS):
-            row = [f"{i + 1}."] + [f"~{col[i]:.0f}" for col in bits]
+            row = [f"{i + 1}."] + [f"~{col[i]:.0f} {security_label(col[i])}" for col in bits]
             print(paint("".join(c.ljust(w) for c, w in zip(row, widths)).rstrip(), DIM))
         print(paint("Under 60 bits is guessable offline; aim for 80+ on important accounts.", DIM))
 
     print()
     if len(levels) == 3:
-        print(paint("Rows 1-2 contain your keywords and are guessable.", YELLOW))
+        print(paint("Rows 1-2 are memorable but low security: they contain your keywords.", YELLOW))
         print(paint("Weak/Moderate row 3 is scrambled but still uses your keywords.", YELLOW))
         print(paint("Only High row 3 is fully random. Use it for important accounts.", YELLOW))
     else:
@@ -422,7 +429,7 @@ def offer_copy(cols, levels) -> None:
     ok = copy_to_clipboard(cols[tier][row])
     print("Copied to clipboard." if ok else "Clipboard is not available on this system.")
 
-# ---------------------------------------------------------------- versions
+# versions
 def list_versions() -> list[str]:
     """Versi di release/vX.Y.Z/passgen.py, urut lama -> baru, plus versi aktif."""
     found = []
@@ -492,7 +499,9 @@ def render_json(cols, bits, levels) -> str:
                 "length": n,
                 "passwords": [
                     {"row": i + 1, "style": fn.__name__,
-                     "value": col[i], "entropy_bits": round(b[i], 1)}
+                     "value": col[i],
+                     "entropy_bits_estimate": round(b[i], 1),
+                     "security": security_label(b[i])}
                     for i, fn in enumerate(styles)
                 ],
             }
