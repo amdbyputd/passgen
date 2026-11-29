@@ -46,9 +46,18 @@ release/vX.Y.Z/     copy of every released version (never edited)
 ## Tests
 ```powershell
 python -m unittest -v
+![tests](https://github.com/amdbyputd/passgen/actions/workflows/test.yml/badge.svg)
 ```
 ## Releasing a new version
 1. Update `__version__` in `passgen.py` and the `VERSION` file
 2. Add an entry to `CHANGELOG.md`
 3. Copy `passgen.py` to `release\vX.Y.Z\passgen.py`
 4. Tag it: `git tag vX.Y.Z`
+
+## Disclaimer
+passgen is a learning project. Passwords built from your own keywords are
+only as strong as the keywords are unpredictable. For important accounts,
+use the fully random row and a password manager.
+
+## License
+MIT. See [LICENSE](LICENSE).
