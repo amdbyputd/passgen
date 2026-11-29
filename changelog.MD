@@ -1,0 +1,40 @@
+# Changelog
+All notable changes to passgen are listed here, newest first.
+Older versions are kept in `release/vX.Y.Z/`.
+
+## [1.2.0] - 2026-11-29
+### Added
+- Estimated entropy (bits) per password
+- `--length N` for one custom level (12-128 characters)
+- `--json` output for scripts
+- `--pick high3` prints a single password only
+
+### Changed
+- `parse_choice` also accepts `high3`
+
+## [1.1.0] - 2026-11-29
+### Added
+- `--versions` menu to list and run older releases (old -> new)
+- `--no-color` option and `NO_COLOR` support
+- Cross-platform clipboard (Windows, macOS, Linux)
+- `Result information` block with a warning for very short keywords
+- Placeholder hint on the keyword prompt that disappears on the first keystroke
+- Type hints and a length safety check on every generated password
+
+### Changed
+- Terminal input uses cbreak mode once per line on Unix
+- Padding now uses up to 4 digits, then letters and digits
+- "value" renamed to "keyword" across the UI
+- Only letters and digits are accepted (and shown) while typing keywords
+
+### Fixed
+- Loading animation no longer runs when output is piped
+- Spinner falls back to ASCII on non-UTF-8 consoles
+
+## [1.0.0] - 2026-11-29
+### Added
+- Three strength levels: Weak (8), Moderate (16), High (32)
+- Three styles per level: easy, leetspeak, scrambled (High row 3 fully random)
+- Interactive and command-line keyword input
+- `--info`, `--version`, `--no-delay`
+- Copy to clipboard (Windows)

@@ -1,0 +1,107 @@
+import re
+import string
+import unittest
+import passgen
+
+KEY_SETS = [
+    ["a"],
+    ["putra"],
+    ["putra", "bakuti", "sunda"],
+    ["login", "ke", "github", "extra", "more"],
+    ["averyveryverylongkeywordthatexceedsevenlength"],
+]
+ALLOWED = set(passgen.POOL)
+
+class LengthTests(unittest.TestCase):
+    def test_every_style_has_exact_length(self):
+        for name, n in passgen.TIERS:
+            for fn in passgen.STYLES[name]:
+                for keys in KEY_SETS:
+                    for _ in range(100):
+                        pw = fn(keys, n)
+                        self.assertEqual(len(pw), n, (name, fn.__name__, keys, pw))
+
+    def test_generate_shape(self):
+        cols = passgen.generate(["putra"])
+        self.assertEqual(len(cols), len(passgen.TIERS))
+        for (name, n), col in zip(passgen.TIERS, cols):
+            self.assertEqual(len(col), passgen.ROWS)
+            for pw in col:
+                self.assertEqual(len(pw), n)
+
+class CharacterTests(unittest.TestCase):
+    def test_only_allowed_characters(self):
+        for _ in range(100):
+            for col in passgen.generate(["putra", "bakuti"]):
+                for pw in col:
+                    self.assertTrue(set(pw) <= ALLOWED, pw)
+
+    def test_full_random_has_all_classes(self):
+        for _ in range(300):
+            pw = passgen.full_random([], 32)
+            self.assertTrue(any(c in string.ascii_lowercase for c in pw))
+            self.assertTrue(any(c in string.ascii_uppercase for c in pw))
+            self.assertTrue(any(c in string.digits for c in pw))
+            self.assertTrue(any(c in passgen.SYM for c in pw))
+
+    def test_full_random_is_unique(self):
+        results = {passgen.full_random([], 32) for _ in range(200)}
+        self.assertEqual(len(results), 200)
+
+    def test_easy_starts_with_keyword(self):
+        pw = passgen.easy(["putra"], 16)
+        self.assertTrue(pw.startswith("Putra"))
+
+class HelperTests(unittest.TestCase):
+    def test_clean(self):
+        self.assertEqual(passgen.clean(" Putra!! 99 "), "putra99")
+        self.assertEqual(passgen.clean("!!!"), "")
+
+    def test_parse_choice_valid(self):
+        self.assertEqual(passgen.parse_choice("high 3"), (2, 2))
+        self.assertEqual(passgen.parse_choice("h3"), (2, 2))
+        self.assertEqual(passgen.parse_choice("m1"), (1, 0))
+        self.assertEqual(passgen.parse_choice("weak 2"), (0, 1))
+
+    def test_parse_choice_invalid(self):
+        for bad in ["", "x9", "high 4", "high", "Iyalah0386337805", "h 3 3"]:
+            self.assertIsNone(passgen.parse_choice(bad), bad)
+
+class VersionTests(unittest.TestCase):
+    def test_version_format(self):
+        self.assertRegex(passgen.__version__, r"^\d+\.\d+\.\d+$")
+
+    def test_list_versions_sorted_and_has_current(self):
+        versions = passgen.list_versions()
+        self.assertIn(passgen.__version__, versions)
+        as_tuples = [tuple(map(int, v.split("."))) for v in versions]
+        self.assertEqual(as_tuples, sorted(as_tuples))
+
+    def test_version_file_matches_code(self):
+        path = passgen.Path(passgen.__file__).parent / "VERSION"
+        if path.is_file():
+            self.assertEqual(path.read_text(encoding="utf-8").strip(),
+                             passgen.__version__)
+
+class Feature120Tests(unittest.TestCase):
+    def test_entropy_random_beats_keyword_rows(self):
+        keys = ["putra", "bakuti"]
+        easy = passgen.estimate_bits("easy", keys, 16)
+        rnd = passgen.estimate_bits("full_random", keys, 16)
+        self.assertGreater(rnd, easy)
+
+    def test_parse_choice_compact(self):
+        self.assertEqual(passgen.parse_choice("high3"), (2, 2))
+        self.assertIsNone(passgen.parse_choice("high4"))
+
+    def test_custom_length(self):
+        old_tiers = passgen.TIERS
+        try:
+            passgen.use_custom_length(20)
+            for col in passgen.generate(["putra"]):
+                self.assertTrue(all(len(pw) == 20 for pw in col))
+        finally:
+            passgen.TIERS = old_tiers
+            
+if __name__ == "__main__":
+    unittest.main()
