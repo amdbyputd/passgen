@@ -1,5 +1,6 @@
 # passgen (Password Generator)
 ![tests](https://github.com/amdbyputd/passgen/actions/workflows/test.yml/badge.svg)
+
 A small command-line password generator. You type one or more keywords, and passgen builds passwords from them at three strengths, from easy to remember to fully random. Uses only the Python standard library.
 
 ## Requirements
