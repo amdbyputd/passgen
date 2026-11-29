@@ -64,7 +64,7 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(passgen.parse_choice("weak 2"), (0, 1))
 
     def test_parse_choice_invalid(self):
-        for bad in ["", "x9", "high 4", "high", "Iyalah0386337805", "h 3 3"]:
+        for bad in ["", "x9", "high 4", "high", "not-a-valid-choice-123", "h 3 3"]:
             self.assertIsNone(passgen.parse_choice(bad), bad)
 
 class VersionTests(unittest.TestCase):
@@ -102,6 +102,6 @@ class Feature120Tests(unittest.TestCase):
                 self.assertTrue(all(len(pw) == 20 for pw in col))
         finally:
             passgen.TIERS = old_tiers
-            
+
 if __name__ == "__main__":
     unittest.main()
