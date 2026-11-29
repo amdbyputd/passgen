@@ -32,7 +32,7 @@ from pathlib import Path
 import json
 import math
 
-__version__ = "1.3.1"
+__version__ = "1.3.2"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 

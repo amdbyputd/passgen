@@ -2,6 +2,13 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.3.2] - 2026-11-30
+### Added
+- `release.ps1` to automate releases (syncs VERSION, runs tests, copies to release/, tags, pushes)
+
+### Changed
+- README: fixed badge, updated Python versions and features
+
 ## [1.3.1] - 2026-11-29
 ### Fixed
 - `--versions` no longer lists release folders newer than the running version
