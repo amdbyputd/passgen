@@ -93,6 +93,11 @@ class VersionTests(unittest.TestCase):
         if path.is_file():
             self.assertEqual(path.read_text(encoding="utf-8").strip(),
                              passgen.__version__)
+            
+    def test_list_versions_never_newer_than_current(self):
+        current = tuple(map(int, passgen.__version__.split(".")))
+        for v in passgen.list_versions():
+            self.assertLessEqual(tuple(map(int, v.split("."))), current)
 
 class Feature120Tests(unittest.TestCase):
     def test_entropy_random_beats_keyword_rows(self):

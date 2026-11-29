@@ -32,7 +32,7 @@ from pathlib import Path
 import json
 import math
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
@@ -431,13 +431,16 @@ def offer_copy(cols, levels) -> None:
 
 # versions
 def list_versions() -> list[str]:
-    """Versi di release/vX.Y.Z/passgen.py, urut lama -> baru, plus versi aktif."""
+    """Versi di release/vX.Y.Z/passgen.py, urut lama -> baru, maksimal versi aktif."""
+    current = tuple(int(x) for x in __version__.split("."))
     found = []
     for d in RELEASES.glob("v*"):
         m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", d.name)
-        if m and (d / "passgen.py").is_file():
-            found.append(tuple(int(x) for x in m.groups()))
-    current = tuple(int(x) for x in __version__.split("."))
+        if not (m and (d / "passgen.py").is_file()):
+            continue
+        ver = tuple(int(x) for x in m.groups())
+        if ver <= current:  # abaikan folder yang lebih baru dari versi aktif
+            found.append(ver)
     if current not in found:
         found.append(current)
     return [".".join(map(str, v)) for v in sorted(found)]

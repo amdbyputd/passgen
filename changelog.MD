@@ -2,6 +2,10 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.3.1] - 2026-11-29
+### Fixed
+- `--versions` no longer lists release folders newer than the running version
+
 ## [1.2.1] - 2026-11-29
 ### Changed
 - Levels are passed as parameters instead of mutating global state
