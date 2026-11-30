@@ -34,8 +34,9 @@ import json
 import math
 import urllib.request
 import urllib.error
+import http.client
 
-__version__ = "1.6.1"
+__version__ = "1.6.2"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
@@ -209,6 +210,12 @@ def passphrase_bits(size: int, count: int, digit: bool = False) -> float:
     return bits + (math.log2(10) if digit else 0.0)
 
 # clipboard
+def _is_wsl() -> bool:
+    try:
+        return "microsoft" in Path("/proc/version").read_text(errors="ignore").lower()
+    except OSError:
+        return False
+
 def copy_to_clipboard(text: str) -> bool:
     if os.name == "nt":
         cmd, data = ["clip"], text.encode("utf-16")
@@ -222,6 +229,8 @@ def copy_to_clipboard(text: str) -> bool:
                              ["xsel", "-ib"]) if shutil.which(c[0])),
                 None,
             )
+            if cmd is None and _is_wsl() and shutil.which("clip.exe"):
+                cmd = ["clip.exe"]
     if not cmd:
         return False
     try:
@@ -254,7 +263,10 @@ def _read_key() -> str:
             return ""
         return ch
     fd = sys.stdin.fileno()
-    ch = os.read(fd, 1).decode("utf-8", "ignore")
+    raw = os.read(fd, 1)
+    if not raw:
+        raise EOFError
+    ch = raw.decode("utf-8", "ignore")
     if ch == "\x1b":  # escape sequence: drain the rest
         while select.select([fd], [], [], 0.01)[0]:
             os.read(fd, 1)
@@ -408,9 +420,6 @@ def security_label(bits: float) -> str:
         return "fair"
     return "strong"
 
-def check_all(cols: list[list[str]]) -> list[list[int | None]]:
-    return [[check_leak(pw) for pw in col] for col in cols]
-
 def render_leaks(leaks, levels) -> None:
     print(paint("Leak check (Have I Been Pwned, only a 5-char hash prefix was sent)", DIM))
     names = [name.capitalize() for name, _, _ in levels]
@@ -524,7 +533,8 @@ def hibp_fetch(prefix: str, timeout: float = 5.0) -> str | None:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read().decode("utf-8")
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError,
+            http.client.HTTPException, UnicodeDecodeError):
         return None
 
 def hibp_count(suffix: str, body: str) -> int:
@@ -541,7 +551,21 @@ def check_leak(password: str, fetch=hibp_fetch) -> int | None:
     body = fetch(prefix)
     if body is None:
         return None
-    return hibp_count(suffix, body)
+    try:
+        return hibp_count(suffix, body)
+    except ValueError:
+        return None
+
+def check_all(cols: list[list[str]]) -> list[list[int | None]]:
+    out, offline = [], False
+    for col in cols:
+        row = []
+        for pw in col:
+            r = None if offline else check_leak(pw)
+            offline = offline or r is None
+            row.append(r)
+        out.append(row)
+    return out
 
 # versions
 def list_versions() -> list[str]:
@@ -665,7 +689,7 @@ def run_passphrase(args) -> int:
     rows = [make_passphrase(words, args.words, args.sep, args.capitalize, args.digit)
             for _ in range(ROWS)]
     bits = passphrase_bits(len(words), args.words, args.digit)
-    leaks = [check_leak(p) for p in rows] if args.check_leaks else None
+    leaks = check_all([rows])[0] if args.check_leaks else None
     if args.json:
         print(json.dumps({"version": __version__, "words": args.words,
                           "entropy_bits_estimate": round(bits, 1),
@@ -727,8 +751,9 @@ def main(args, levels) -> None:
     render(cols, levels, bits)
     if leaks:
         render_leaks(leaks, levels)
-    
-    offer_copy(cols, levels)
+
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        offer_copy(cols, levels)
 
 def run() -> int:
     args = parse_args()

@@ -1,4 +1,3 @@
-import re
 import string
 import unittest
 import passgen
@@ -321,6 +320,21 @@ class PassphraseTests(unittest.TestCase):
     def test_pick_rejected_with_passphrase(self):
         code, _, err = run_cli(["--passphrase", "--pick", "high3"])
         self.assertEqual(code, 2)
+
+class RobustnessTests(unittest.TestCase):
+    def test_check_all_fails_fast(self):
+        calls = []
+        def fake(pw, fetch=None):
+            calls.append(pw)
+            return None
+        with mock.patch.object(passgen, "check_leak", fake):
+            passgen.check_all([["a", "b"], ["c"]])
+        self.assertEqual(len(calls), 1)
+
+    def test_bad_count_returns_none(self):
+        prefix, suffix = passgen.hibp_split("password")
+        body = f"{suffix}:notanumber"
+        self.assertIsNone(passgen.check_leak("password", fetch=lambda p: body))
         
 if __name__ == "__main__":
     unittest.main()

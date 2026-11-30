@@ -2,6 +2,17 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.6.2] - 2026-11-30
+### Fixed
+- Interactive input no longer loops forever when stdin is closed (Linux/macOS)
+- The copy prompt is skipped when input or output is not a terminal
+- `--check-leaks` stops after the first failed request instead of waiting on every password
+- Malformed or truncated Have I Been Pwned responses no longer raise errors
+- Clipboard fallback for WSL (`clip.exe`)
+
+### Changed
+- Documented why SHA-1 is used for the leak check
+
 ## [1.6.1] - 2026-11-30
 ### Changed
 - Document why SHA-1 is used for the Have I Been Pwned check
