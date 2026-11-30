@@ -335,6 +335,21 @@ class RobustnessTests(unittest.TestCase):
         prefix, suffix = passgen.hibp_split("password")
         body = f"{suffix}:notanumber"
         self.assertIsNone(passgen.check_leak("password", fetch=lambda p: body))
+
+    def test_copy_prompt_skipped_when_not_a_terminal(self):
+        code, out, _ = run_cli(["maple", "--no-delay"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("Copy which one", out)
+
+    def test_read_key_raises_on_closed_stdin(self):
+        class FakeStdin:
+            def fileno(self):
+                return 0
+        with mock.patch.object(passgen, "msvcrt", None), \
+             mock.patch.object(sys, "stdin", FakeStdin()), \
+             mock.patch("os.read", return_value=b""):
+            with self.assertRaises(EOFError):
+                passgen._read_key()
         
 if __name__ == "__main__":
     unittest.main()
