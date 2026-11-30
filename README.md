@@ -1,4 +1,4 @@
-# passgen
+# Password Generator
 
 ![tests](https://github.com/amdbyputd/passgen/actions/workflows/test.yml/badge.svg)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
