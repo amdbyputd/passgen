@@ -172,6 +172,28 @@ def estimate_all(keys, levels, cs: Charset = DEFAULT):
     return [[estimate_bits(fn.__name__, keys, n, cs) for fn in styles]
             for _, n, styles in levels]
 
+# hashing
+WORDLIST = Path(__file__).parent / "eff_large_wordlist.txt"
+WORDLIST_SHA256 = "ADDD35536511597A02FA0A9FF1E5284677B8883B83E986E43F15A3DB996B903E"
+WORDLIST_SIZE = 7776
+
+def load_wordlist(path: Path = WORDLIST, expected_sha256: str | None = WORDLIST_SHA256) -> list[str]:
+    """Load the EFF list. Raises ValueError if missing, altered, or truncated."""
+    try:
+        raw = path.read_bytes()
+    except OSError as e:
+        raise ValueError(f"wordlist not found: {path}") from e
+    if expected_sha256 and hashlib.sha256(raw).hexdigest().upper() != expected_sha256.upper():
+        raise ValueError("wordlist hash mismatch (file changed or corrupted)")
+    words = []
+    for line in raw.decode("utf-8").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit():
+            words.append(parts[1])
+    if len(set(words)) != len(words):
+        raise ValueError("wordlist contains duplicate words")
+    return words
+
 # clipboard
 def copy_to_clipboard(text: str) -> bool:
     if os.name == "nt":

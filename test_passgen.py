@@ -265,5 +265,19 @@ class AmbiguousTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertFalse(set(out.strip()) & passgen.AMBIGUOUS)
 
+class WordlistTests(unittest.TestCase):
+    def test_real_wordlist_loads(self):
+        words = passgen.load_wordlist()
+        self.assertEqual(len(words), 7776)
+        self.assertEqual(words[0], "abacus")
+
+    def test_tampered_hash_rejected(self):
+        with self.assertRaises(ValueError):
+            passgen.load_wordlist(expected_sha256="0" * 64)
+
+    def test_missing_file(self):
+        with self.assertRaises(ValueError):
+            passgen.load_wordlist(passgen.Path("nope.txt"))
+
 if __name__ == "__main__":
     unittest.main()
