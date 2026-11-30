@@ -2,6 +2,11 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.4.2] - 2026-11-30
+### Changed
+- `release.ps1` pushes the branch and tag explicitly, so tags always reach GitHub
+- Removed a duplicate `parse_choice` definition
+
 ## [1.4.1] - 2026-11-30
 ### Changed
 - `release.ps1` tolerates "nothing to commit" and checks the git root

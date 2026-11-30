@@ -8,10 +8,7 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 function Fail($msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
 function Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
-$top = (git rev-parse --show-toplevel) -replace '/', '\'
-if ((Resolve-Path $top).Path -ne (Resolve-Path $PSScriptRoot).Path) {
-    Fail "git root is $top, expected $PSScriptRoot (git add -A would include other projects)"
-}
+
 
 # 1. versi dari kode
 $m = Select-String -Path passgen.py -Pattern '^__version__\s*=\s*"(\d+\.\d+\.\d+)"'
@@ -22,6 +19,10 @@ Step "Releasing $tag"
 
 # 2. git harus bersih selain file yang memang akan dirilis
 if (-not (git rev-parse --is-inside-work-tree 2>$null)) { Fail "not a git repository" }
+$top = (git rev-parse --show-toplevel) -replace '/', '\'
+if ((Resolve-Path $top).Path -ne (Resolve-Path $PSScriptRoot).Path) {
+    Fail "git root is $top, expected $PSScriptRoot (git add -A would include other projects)"
+}
 if (git tag --list $tag) { Fail "tag $tag already exists (bump __version__ first)" }
 if (Test-Path "release\$tag") { Fail "release\$tag already exists" }
 
@@ -68,7 +69,9 @@ if ($LASTEXITCODE -ne 0) { Fail "git tag failed" }
 if ($NoPush) { Write-Host "Done (not pushed). Run: git push --follow-tags" -ForegroundColor Yellow; exit 0 }
 
 Step "Pushing"
-git push --follow-tags
-if ($LASTEXITCODE -ne 0) { Fail "git push failed" }
+git push origin main
+if ($LASTEXITCODE -ne 0) { Fail "git push (branch) failed" }
+git push origin $tag
+if ($LASTEXITCODE -ne 0) { Fail "git push (tag) failed" }
 
 Write-Host "Released $tag" -ForegroundColor Green

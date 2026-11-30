@@ -35,7 +35,7 @@ import math
 import urllib.request
 import urllib.error
 
-__version__ = "1.4.1"
+__version__ = "1.4.2"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
@@ -126,17 +126,6 @@ def generate(keys: list[str], levels: list) -> list[list[str]]:
 def estimate_all(keys: list[str], levels: list) -> list[list[float]]:
     return [[estimate_bits(fn.__name__, keys, n) for fn in styles]
             for _, n, styles in levels]
-
-def parse_choice(choice: str, levels: list) -> tuple[int, int] | None:
-    """'high 3' / 'high3' / 'h3' -> (level index, row index), or None."""
-    m = re.fullmatch(r"([a-z]+)\s*(\d)", choice.strip().lower())
-    if not m:
-        return None
-    word, row = m.group(1), int(m.group(2))
-    if not 1 <= row <= ROWS:
-        return None
-    match = [i for i, (name, _, _) in enumerate(levels) if name.startswith(word)]
-    return (match[0], row - 1) if len(match) == 1 else None
 
 LOG_DIGITS = math.log2(len(DIGITS))
 LOG_ALNUM = math.log2(len(ALNUM))
