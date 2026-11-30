@@ -35,7 +35,7 @@ import math
 import urllib.request
 import urllib.error
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 

@@ -75,8 +75,8 @@ passgen is a learning project. Passwords built from your own keywords are
 only as strong as the keywords are unpredictable. For important accounts,
 use the fully random row and a password manager.
 
-## Privacy
-"`--check-leaks` sends only the first 5 characters of the SHA-1 hash to api.pwnedpasswords.com. Passwords never leave your computer"
+## Privacy of `--check-leaks`
+`--check-leaks` sends only the first 5 characters of each password's SHA-1 hash to api.pwnedpasswords.com (k-anonymity). Passwords and full hashes never leave your computer. The check is off by default, so passgen works offline. "Not found" does not guarantee a password is safe.
 
 ## License
 MIT. See [LICENSE](LICENSE).

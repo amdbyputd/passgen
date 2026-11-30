@@ -6,6 +6,38 @@ import io
 import json
 from contextlib import redirect_stdout
 
+import sys
+from unittest import mock
+
+
+def run_cli(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(sys, "argv", ["passgen"] + argv), \
+         redirect_stdout(out), mock.patch.object(sys, "stderr", err):
+        code = passgen.run()
+    return code, out.getvalue(), err.getvalue()
+
+
+class CliTests(unittest.TestCase):
+    def test_pick_prints_only_password(self):
+        code, out, _ = run_cli(["login", "--pick", "high3", "--no-delay"])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.strip()), 32)
+
+    def test_json_is_valid(self):
+        code, out, _ = run_cli(["login", "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["version"], passgen.__version__)
+
+    def test_pick_invalid_choice(self):
+        code, _, err = run_cli(["login", "--pick", "nope9"])
+        self.assertEqual(code, 2)
+        self.assertIn("--pick", err)
+
+    def test_json_needs_keywords(self):
+        code, _, err = run_cli(["--json"])
+        self.assertEqual(code, 2)
+        
 KEY_SETS = [
     ["a"],
     ["putra"],

@@ -8,6 +8,10 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 function Fail($msg) { Write-Host "ERROR: $msg" -ForegroundColor Red; exit 1 }
 function Step($msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
+$top = (git rev-parse --show-toplevel) -replace '/', '\'
+if ((Resolve-Path $top).Path -ne (Resolve-Path $PSScriptRoot).Path) {
+    Fail "git root is $top, expected $PSScriptRoot (git add -A would include other projects)"
+}
 
 # 1. versi dari kode
 $m = Select-String -Path passgen.py -Pattern '^__version__\s*=\s*"(\d+\.\d+\.\d+)"'
