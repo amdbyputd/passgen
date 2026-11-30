@@ -35,7 +35,7 @@ import math
 import urllib.request
 import urllib.error
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
@@ -194,6 +194,20 @@ def load_wordlist(path: Path = WORDLIST, expected_sha256: str | None = WORDLIST_
         raise ValueError("wordlist contains duplicate words")
     return words
 
+def make_passphrase(words: list[str], count: int = 5, sep: str = "-",
+                    capitalize: bool = False, digit: bool = False) -> str:
+    chosen = [secrets.choice(words) for _ in range(count)]
+    if capitalize:
+        chosen = [w.capitalize() for w in chosen]
+    phrase = sep.join(chosen)
+    if digit:
+        phrase += sep + str(secrets.randbelow(10))
+    return phrase
+
+def passphrase_bits(size: int, count: int, digit: bool = False) -> float:
+    bits = count * math.log2(size)
+    return bits + (math.log2(10) if digit else 0.0)
+
 # clipboard
 def copy_to_clipboard(text: str) -> bool:
     if os.name == "nt":
@@ -340,6 +354,13 @@ def show_info() -> None:
     print("  - Store the result in a password manager.")
     print("  - Never share your generated passwords.")
     print("  - Keywords typed as arguments stay in your shell history.")
+    print()
+    print("Passphrase mode")
+    print("  python passgen.py --passphrase")
+    print("  Builds passphrases from random words (EFF Large Wordlist, 7776 words).")
+    print("  Your keywords are not used; the strength comes from the random words.")
+    print("  Options: --words N (4-10), --sep X, --capitalize, --digit")
+    print("  About 12.9 bits per word: 5 words is ~65 bits, 6 words ~78 bits.")
     print()
 
 def loading(seconds: float = 2) -> None:
@@ -624,7 +645,47 @@ def parse_args() -> argparse.Namespace:
     g.add_argument("--json", action="store_true", help="print results as JSON (needs keywords as arguments)")
     g.add_argument("--pick", metavar="CHOICE", help="print only one password, e.g. high3 or h3")
     p.add_argument("--no-ambiguous", action="store_true", help="avoid look-alike characters (l I 1 O 0 o) in generated parts")
+    p.add_argument("--passphrase", action="store_true", help="generate random-word passphrases (keywords are not used)")
+    p.add_argument("--words", type=int, default=5, metavar="N", help="words per passphrase, 4-10 (default 5)")
+    p.add_argument("--sep", default="-", help="word separator (default '-')")
+    p.add_argument("--capitalize", action="store_true", help="capitalize each word")
+    p.add_argument("--digit", action="store_true", help="append one random digit")
     return p.parse_args()
+
+def run_passphrase(args) -> int:
+    if not 4 <= args.words <= 10:
+        print("error: --words must be between 4 and 10.", file=sys.stderr)
+        return 2
+    try:
+        words = load_wordlist()
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    rows = [make_passphrase(words, args.words, args.sep, args.capitalize, args.digit)
+            for _ in range(ROWS)]
+    bits = passphrase_bits(len(words), args.words, args.digit)
+    leaks = [check_leak(p) for p in rows] if args.check_leaks else None
+    if args.json:
+        print(json.dumps({"version": __version__, "words": args.words,
+                          "entropy_bits_estimate": round(bits, 1),
+                          "security": security_label(bits),
+                          "passphrases": [
+                              {"value": p, "leaked_count": (leaks[i] if leaks else None)}
+                              for i, p in enumerate(rows)]}, indent=2))
+        return 0
+
+    print(paint("Passphrases", BOLD))
+    print(paint("-----------", DIM))
+    for i, p in enumerate(rows, 1):
+        print(f"{i}. {p}")
+    print()
+    print(paint(f"~{bits:.0f} bits ({security_label(bits)}), {args.words} words from {len(words)}", DIM))
+    if leaks:
+        for i, c in enumerate(leaks, 1):
+            msg = "unavailable" if c is None else ("not found" if c == 0 else f"seen {c:,}x")
+            print(paint(f"{i}. leak check: {msg}", DIM))
+    print()
+    return 0
 
 def main(args, levels) -> None:
     keys = args_keys(args)
@@ -680,6 +741,17 @@ def run() -> int:
 
     levels = custom_levels(args.length) if args.length else default_levels()
 
+    if args.passphrase and args.pick:
+        print("error: --pick cannot be used with --passphrase.", file=sys.stderr)
+        return 2
+    
+    if args.passphrase:
+        try:
+            return run_passphrase(args)
+        except (KeyboardInterrupt, EOFError):
+            print("\nCancelled.", file=sys.stderr)
+            return 130
+        
     if args.json or args.pick:
         if not args_keys(args):
             print("error: --json and --pick need keywords as arguments.", file=sys.stderr)

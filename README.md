@@ -21,6 +21,8 @@ python passgen.py --versions            # list and run older releases
 python passgen.py --version             # print the version
 python passgen.py <login> --check-leaks
 python passgen.py <user> --no-ambiguous
+python passgen.py --passphrase          # 5 random words
+python passgen.py --passphrase --words 6 --capitalize --digit
 ```
 In interactive mode, press Enter on an empty keyword to generate.
 After the result, type `<level> <row>` (for example `high 3` or `h3`)
@@ -78,6 +80,11 @@ use the fully random row and a password manager.
 
 ## Privacy of `--check-leaks`
 `--check-leaks` sends only the first 5 characters of each password's SHA-1 hash to api.pwnedpasswords.com (k-anonymity). Passwords and full hashes never leave your computer. The check is off by default, so passgen works offline. "Not found" does not guarantee a password is safe.
+
+## Credits
+Passphrase mode uses the EFF Large Wordlist
+(https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt),
+licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
 
 ## License
 MIT. See [LICENSE](LICENSE).

@@ -2,6 +2,10 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.6.0] - 2026-11-30
+### Added
+- `--passphrase` mode: random-word passphrases from the EFF Large Wordlist (hash-verified), with `--words`, `--sep`, `--capitalize`, `--digit`, `--json`, and `--check-leaks` support
+
 ## [1.5.0] - 2026-11-30
 ### Added
 - `--no-ambiguous`: avoid look-alike characters (l I 1 O 0 o) in generated parts; leetspeak maps only a, e, s in this mode

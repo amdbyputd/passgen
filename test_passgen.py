@@ -279,5 +279,48 @@ class WordlistTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             passgen.load_wordlist(passgen.Path("nope.txt"))
 
+class PassphraseTests(unittest.TestCase):
+    WORDS = passgen.load_wordlist()
+
+    def test_word_count_and_separator(self):
+        p = passgen.make_passphrase(self.WORDS, 5, "-")
+        self.assertEqual(len(p.split("-")), 5)
+        self.assertTrue(all(w in self.WORDS for w in p.split("-")))
+
+    def test_capitalize_and_digit(self):
+        p = passgen.make_passphrase(self.WORDS, 4, " ", capitalize=True, digit=True)
+        parts = p.split(" ")
+        self.assertEqual(len(parts), 5)
+        self.assertTrue(parts[-1].isdigit())
+        self.assertTrue(all(w[0].isupper() for w in parts[:-1]))
+
+    def test_entropy(self):
+        self.assertAlmostEqual(passgen.passphrase_bits(7776, 5), 64.62, places=1)
+        self.assertGreater(passgen.passphrase_bits(7776, 5, digit=True),
+                           passgen.passphrase_bits(7776, 5))
+        
+    def test_unique(self):
+        s = {passgen.make_passphrase(self.WORDS, 5) for _ in range(200)}
+        self.assertEqual(len(s), 200)
+
+    def test_default_output(self):
+        code, out, _ = run_cli(["--passphrase"])
+        self.assertEqual(code, 0)
+        self.assertIn("bits", out)
+
+    def test_json(self):
+        code, out, _ = run_cli(["--passphrase", "--json", "--words", "6"])
+        data = json.loads(out)
+        self.assertEqual(len(data["passphrases"]), 3)
+        self.assertEqual(len(data["passphrases"][0]["value"].split("-")), 6)
+
+    def test_words_range(self):
+        code, _, err = run_cli(["--passphrase", "--words", "2"])
+        self.assertEqual(code, 2)
+
+    def test_pick_rejected_with_passphrase(self):
+        code, _, err = run_cli(["--passphrase", "--pick", "high3"])
+        self.assertEqual(code, 2)
+        
 if __name__ == "__main__":
     unittest.main()
