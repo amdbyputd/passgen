@@ -2,6 +2,11 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.4.3] - 2026-11-30
+### Changed
+- Releases are now created automatically by GitHub Actions from this changelog
+- File names normalized to `CHANGELOG.md` and `README.md`
+
 ## [1.4.2] - 2026-11-30
 ### Changed
 - `release.ps1` pushes the branch and tag explicitly, so tags always reach GitHub
