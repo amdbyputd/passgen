@@ -35,7 +35,7 @@ import math
 import urllib.request
 import urllib.error
 
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
@@ -508,6 +508,7 @@ def offer_copy(cols, levels) -> None:
 
 def hibp_split(password: str) -> tuple[str, str]:
     """SHA-1 hash, split into 5-char prefix and 35-char suffix (uppercase)."""
+    # SHA-1 is required by the HIBP k-anonymity API; it is not used to store passwords.
     digest = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()
     return digest[:5], digest[5:]
 

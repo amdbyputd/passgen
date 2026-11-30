@@ -2,6 +2,11 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.6.1] - 2026-11-30
+### Changed
+- Document why SHA-1 is used for the Have I Been Pwned check
+- Test workflow token restricted to read-only
+
 ## [1.6.0] - 2026-11-30
 ### Added
 - `--passphrase` mode: random-word passphrases from the EFF Large Wordlist (hash-verified), with `--words`, `--sep`, `--capitalize`, `--digit`, `--json`, and `--check-leaks` support
