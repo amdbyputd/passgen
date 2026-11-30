@@ -42,8 +42,13 @@ Copy-Item passgen.py "release\$tag\passgen.py"
 # 6. commit
 Step "Committing"
 git add -A
-git commit -m "release: passgen $tag"
-if ($LASTEXITCODE -ne 0) { Fail "git commit failed" }
+git diff --cached --quiet
+if ($LASTEXITCODE -ne 0) {
+    git commit -m "release: passgen $tag"
+    if ($LASTEXITCODE -ne 0) { Fail "git commit failed" }
+} else {
+    Write-Host "Nothing new to commit; tagging the current commit." -ForegroundColor Yellow
+}
 
 # 7. sync dengan remote (setelah commit, supaya rebase bersih)
 if (-not $NoPush) {
