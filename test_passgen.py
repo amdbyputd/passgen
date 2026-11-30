@@ -37,7 +37,7 @@ class CliTests(unittest.TestCase):
     def test_json_needs_keywords(self):
         code, _, err = run_cli(["--json"])
         self.assertEqual(code, 2)
-        
+
 KEY_SETS = [
     ["a"],
     ["putra"],
@@ -237,6 +237,33 @@ class LeakCliTests(unittest.TestCase):
         data = json.loads(passgen.render_json(cols, bits, LEVELS, leaks))
         self.assertEqual(data["levels"][0]["passwords"][1]["leaked_count"], 1)
         self.assertIsNone(data["levels"][0]["passwords"][2]["leaked_count"])
+
+class AmbiguousTests(unittest.TestCase):
+    CS = passgen.make_charset(True)
+
+    def test_default_charset_unchanged(self):
+        self.assertEqual(passgen.make_charset(False).pool, passgen.POOL)
+
+    def test_no_ambiguous_in_any_style(self):
+        for _ in range(100):
+            for col in passgen.generate(["putra", "bakuti"], LEVELS, self.CS):
+                for pw in col:
+                    self.assertFalse(set(pw) & passgen.AMBIGUOUS, pw)
+
+    def test_lengths_still_exact(self):
+        cols = passgen.generate(["putra"], LEVELS, self.CS)
+        for col, (_, n, _) in zip(cols, LEVELS):
+            self.assertTrue(all(len(pw) == n for pw in col))
+
+    def test_entropy_slightly_lower(self):
+        a = passgen.estimate_bits("full_random", [], 32)
+        b = passgen.estimate_bits("full_random", [], 32, self.CS)
+        self.assertLess(b, a)
+
+    def test_cli_flag(self):
+        code, out, _ = run_cli(["putra", "--pick", "high3", "--no-ambiguous"])
+        self.assertEqual(code, 0)
+        self.assertFalse(set(out.strip()) & passgen.AMBIGUOUS)
 
 if __name__ == "__main__":
     unittest.main()

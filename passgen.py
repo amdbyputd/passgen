@@ -35,7 +35,7 @@ import math
 import urllib.request
 import urllib.error
 
-__version__ = "1.4.3"
+__version__ = "1.5.0"
 APP = "passgen"
 RELEASES = Path(__file__).parent / "release"
 
@@ -50,6 +50,31 @@ HINT = "(Enter on an empty keyword to generate, or add more)"
 
 DIM, BOLD, GREEN, CYAN, YELLOW = "2", "1", "32", "36", "33"
 USE_COLOR = False
+
+AMBIGUOUS = set("lI1O0o")
+
+from typing import NamedTuple
+class Charset(NamedTuple):
+    lower: str
+    upper: str
+    digits: str
+    sym: str
+    leet: dict
+    @property
+    def alnum(self) -> str:
+        return self.lower + self.upper + self.digits
+    @property
+    def pool(self) -> str:
+        return self.alnum + self.sym
+
+def make_charset(no_ambiguous: bool = False) -> Charset:
+    def strip(s: str) -> str:
+        return "".join(c for c in s if c not in AMBIGUOUS) if no_ambiguous else s
+    leet = str.maketrans("aes", "@3$") if no_ambiguous else LEET
+    return Charset(strip(string.ascii_lowercase), strip(string.ascii_uppercase),
+                   strip(DIGITS), SYM, leet)
+
+DEFAULT = make_charset(False)
 
 # terminal
 def init_terminal(no_color: bool = False) -> None:
@@ -67,17 +92,41 @@ def paint(text: str, code: str | None) -> str:
     return f"\033[{code}m{text}\033[0m" if USE_COLOR and code else text
 
 # generation
-def rand(n: int, pool: str = POOL) -> str:
-    return "".join(secrets.choice(pool) for _ in range(n))
-
-
-def pad(s: str, n: int, pool: str | None = None) -> str:
-    """Fill up to length n. Default: up to 4 digits, then letters + digits."""
+def pad(s: str, n: int, cs: Charset = DEFAULT, pool: str | None = None) -> str:
     extra = n - len(s)
     if pool is not None:
         return s + rand(extra, pool)
-    return s + rand(min(extra, 4), DIGITS) + rand(max(extra - 4, 0), ALNUM)
+    return s + rand(min(extra, 4), cs.digits) + rand(max(extra - 4, 0), cs.alnum)
 
+def easy(keys, n, cs: Charset = DEFAULT) -> str:
+    base = "".join(k.capitalize() for k in keys)
+    return pad(base[: n - 2], n, cs)
+
+def leet(keys, n, cs: Charset = DEFAULT) -> str:
+    body = "".join(k.capitalize() for k in keys).translate(cs.leet)[: n - 3]
+    return pad(rand(1, cs.sym) + body, n - 1, cs) + rand(1, cs.sym)
+
+def hard(keys, n, cs: Charset = DEFAULT) -> str:
+    base = "".join(keys).translate(cs.leet)[: n // 2]
+    mixed = "".join(
+        ch.upper() if ch.isalpha() and ch.upper() in cs.upper and secrets.randbelow(2) else ch
+        for ch in base
+    )
+    return shuffle(pad(mixed, n, cs, cs.pool))
+
+def full_random(keys, n, cs: Charset = DEFAULT) -> str:
+    chars = [rand(1, cs.lower), rand(1, cs.upper), rand(1, cs.digits), rand(1, cs.sym)]
+    return shuffle("".join(chars) + rand(n - 4, cs.pool))
+
+def generate(keys, levels, cs: Charset = DEFAULT):
+    cols = [[fn(keys, n, cs) for fn in styles] for _, n, styles in levels]
+    for (name, n, _), col in zip(levels, cols):
+        if any(len(pw) != n for pw in col):
+            raise RuntimeError(f"internal error: wrong length in level '{name}'")
+    return cols
+
+def rand(n: int, pool: str = POOL) -> str:
+    return "".join(secrets.choice(pool) for _ in range(n))
 
 def shuffle(s: str) -> str:
     chars = list(s)
@@ -87,24 +136,6 @@ def shuffle(s: str) -> str:
 def clean(text: str) -> str:
     allowed = string.ascii_lowercase + string.digits
     return "".join(ch for ch in text.lower() if ch in allowed)
-
-def easy(keys: list[str], n: int) -> str:  # LoginKeGith56
-    base = "".join(k.capitalize() for k in keys)
-    return pad(base[: n - 2], n)
-
-def leet(keys: list[str], n: int) -> str:  # L0g1n?K3G1t93?
-    body = "".join(k.capitalize() for k in keys).translate(LEET)[: n - 3]
-    return pad(rand(1, SYM) + body, n - 1) + rand(1, SYM)
-
-def hard(keys: list[str], n: int) -> str:  # scrambled
-    base = "".join(keys).translate(LEET)[: n // 2]
-    mixed = "".join(ch.upper() if secrets.randbelow(2) else ch for ch in base)
-    return shuffle(pad(mixed, n, POOL))
-
-def full_random(keys: list[str], n: int) -> str:  # no keywords at all
-    chars = [rand(1, string.ascii_lowercase), rand(1, string.ascii_uppercase),
-             rand(1, DIGITS), rand(1, SYM)]
-    return shuffle("".join(chars) + rand(n - 4))
 
 def default_levels() -> list:
     return [
@@ -116,40 +147,30 @@ def default_levels() -> list:
 def custom_levels(n: int) -> list:
     return [("custom", n, (leet, hard, full_random))]
 
-def generate(keys: list[str], levels: list) -> list[list[str]]:
-    cols = [[fn(keys, n) for fn in styles] for _, n, styles in levels]
-    for (name, n, _), col in zip(levels, cols):
-        if any(len(pw) != n for pw in col):
-            raise RuntimeError(f"internal error: wrong length in level '{name}'")
-    return cols
+def _lg(s: str) -> float:
+    return math.log2(len(s))
 
-def estimate_all(keys: list[str], levels: list) -> list[list[float]]:
-    return [[estimate_bits(fn.__name__, keys, n) for fn in styles]
-            for _, n, styles in levels]
-
-LOG_DIGITS = math.log2(len(DIGITS))
-LOG_ALNUM = math.log2(len(ALNUM))
-LOG_SYM = math.log2(len(SYM))
-LOG_POOL = math.log2(len(POOL))
-
-def _fill_bits(extra: int) -> float:
+def _fill_bits(extra: int, cs: Charset) -> float:
     extra = max(extra, 0)
-    return min(extra, 4) * LOG_DIGITS + max(extra - 4, 0) * LOG_ALNUM
+    return min(extra, 4) * _lg(cs.digits) + max(extra - 4, 0) * _lg(cs.alnum)
 
-def estimate_bits(style: str, keys: list[str], n: int) -> float:
-    """Conservative entropy estimate; keyword characters count as known."""
+def estimate_bits(style: str, keys, n: int, cs: Charset = DEFAULT) -> float:
     base = "".join(k.capitalize() for k in keys)
     if style == "easy":
-        return _fill_bits(n - min(len(base), n - 2))
+        return _fill_bits(n - min(len(base), n - 2), cs)
     if style == "leet":
-        kept = len(base.translate(LEET)[: n - 3])
-        return _fill_bits(n - 2 - kept) + 2 * LOG_SYM
+        kept = len(base.translate(cs.leet)[: n - 3])
+        return _fill_bits(n - 2 - kept, cs) + 2 * _lg(cs.sym)
     if style == "hard":
-        kept = "".join(keys).translate(LEET)[: n // 2]
-        case_bits = sum(ch.isalpha() for ch in kept)  # random upper/lower
-        return case_bits + (n - len(kept)) * LOG_POOL
-    # full_random
-    return 2 * math.log2(26) + LOG_DIGITS + LOG_SYM + (n - 4) * LOG_POOL
+        kept = "".join(keys).translate(cs.leet)[: n // 2]
+        case_bits = sum(1 for ch in kept if ch.isalpha() and ch.upper() in cs.upper)
+        return case_bits + (n - len(kept)) * _lg(cs.pool)
+    return (_lg(cs.lower) + _lg(cs.upper) + _lg(cs.digits) + _lg(cs.sym)
+            + (n - 4) * _lg(cs.pool))
+
+def estimate_all(keys, levels, cs: Charset = DEFAULT):
+    return [[estimate_bits(fn.__name__, keys, n, cs) for fn in styles]
+            for _, n, styles in levels]
 
 # clipboard
 def copy_to_clipboard(text: str) -> bool:
@@ -580,6 +601,7 @@ def parse_args() -> argparse.Namespace:
     g = p.add_mutually_exclusive_group()
     g.add_argument("--json", action="store_true", help="print results as JSON (needs keywords as arguments)")
     g.add_argument("--pick", metavar="CHOICE", help="print only one password, e.g. high3 or h3")
+    p.add_argument("--no-ambiguous", action="store_true", help="avoid look-alike characters (l I 1 O 0 o) in generated parts")
     return p.parse_args()
 
 def main(args, levels) -> None:
@@ -595,8 +617,9 @@ def main(args, levels) -> None:
     if not args.no_delay and not quiet:
         loading(2)
 
-    cols = generate(keys, levels)
-    bits = estimate_all(keys, levels)
+    cs = make_charset(args.no_ambiguous)
+    cols = generate(keys, levels, cs)
+    bits = estimate_all(keys, levels, cs)
     leaks = check_all(cols) if args.check_leaks else None
 
     if args.json:
@@ -613,9 +636,14 @@ def main(args, levels) -> None:
         return
 
     result_info(keys, mode)
+    if args.no_ambiguous and any(set(k) & AMBIGUOUS for k in keys):
+        print(paint("Note: your own keywords were not changed and may contain look-alike characters.", YELLOW))
+        print()
+
     render(cols, levels, bits)
     if leaks:
         render_leaks(leaks, levels)
+    
     offer_copy(cols, levels)
 
 def run() -> int:

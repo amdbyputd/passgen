@@ -2,6 +2,10 @@
 All notable changes to passgen are listed here, newest first.
 Older versions are kept in `release/vX.Y.Z/`.
 
+## [1.5.0] - 2026-11-30
+### Added
+- `--no-ambiguous`: avoid look-alike characters (l I 1 O 0 o) in generated parts; leetspeak maps only a, e, s in this mode
+
 ## [1.4.3] - 2026-11-30
 ### Changed
 - Releases are now created automatically by GitHub Actions from this changelog

@@ -20,6 +20,7 @@ python passgen.py --info                # usage guide
 python passgen.py --versions            # list and run older releases
 python passgen.py --version             # print the version
 python passgen.py <login> --check-leaks
+python passgen.py <user> --no-ambiguous
 ```
 In interactive mode, press Enter on an empty keyword to generate.
 After the result, type `<level> <row>` (for example `high 3` or `h3`)
